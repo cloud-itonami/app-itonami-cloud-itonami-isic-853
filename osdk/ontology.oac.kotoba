@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-853
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.highereducationcoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-853")
+  (:iri-base "https://itonami.cloud/ns/higher-education-coordination#")
+
+  (class :higher-education-coordination/StudentRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:higher-education-coordination/DomainGovernedArtifact])
+    (:primary-key :higher-education-coordination/entityId)
+    (:required [:higher-education-coordination/entityId :higher-education-coordination/enrollmentStatus :higher-education-coordination/verificationLevel :higher-education-coordination/registeredAt :higher-education-coordination/cohortYear])
+    (:invariant "The target student record must exist AND have verificationLevel set to a valid registered state; this check is permanent and un-overridable.")
+    (:meaning "Hard check ensuring the target student exists and is registered/verified in the store before any proposal is accepted."))
+
+  (class :higher-education-coordination/CoordinationProposal
+    (:extends [:kotoba/Resource])
+    (:implements [:higher-education-coordination/DomainGovernedArtifact])
+    (:primary-key :higher-education-coordination/entityId)
+    (:required [:higher-education-coordination/entityId :higher-education-coordination/proposalType :higher-education-coordination/effect :higher-education-coordination/submittedAt :higher-education-coordination/targetStudentId :higher-education-coordination/isApproved])
+    (:invariant "The effect field of any CoordinationProposal must equal :propose; any other value causes immediate rejection by the governor.")
+    (:meaning "Hard check ensuring the proposal effect is strictly :propose."))
+
+  (class :higher-education-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:higher-education-coordination/DomainGovernedArtifact])
+    (:primary-key :higher-education-coordination/entityId)
+    (:required [:higher-education-coordination/entityId :higher-education-coordination/decisionOutcome :higher-education-coordination/governorPhase :higher-education-coordination/decidedAt :higher-education-coordination/trustScore :higher-education-coordination/hardCheckPassed])
+    (:invariant "No proposal may target any of the excluded scope categories; this exclusion is permanent and cannot be overridden under any circumstances.")
+    (:meaning "Hard check blocking academic grading, admissions decisions, standing/probation/expulsion, degree-conferral, disciplinary action, and safety-"))
+
+  (class :higher-education-coordination/RolloutPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:higher-education-coordination/DomainGovernedArtifact])
+    (:primary-key :higher-education-coordination/entityId)
+    (:required [:higher-education-coordination/entityId :higher-education-coordination/phaseNumber :higher-education-coordination/phaseLabel :higher-education-coordination/activatedAt :higher-education-coordination/isActive])
+    (:invariant "Trust score is monotonically influenced by successful governance outcomes; trust is never granted without demonstrated oversight history.")
+    (:meaning "The Governor component that earns advisor trust through structured oversight across the pipeline: proposal → advise → govern → decide → comm"))
+
+  (class :higher-education-coordination/AdvisorSession
+    (:extends [:kotoba/Resource])
+    (:implements [:higher-education-coordination/DomainGovernedArtifact])
+    (:primary-key :higher-education-coordination/entityId)
+    (:required [:higher-education-coordination/entityId :higher-education-coordination/sessionTopic :higher-education-coordination/adviceGiven :higher-education-coordination/startedAt :higher-education-coordination/completedAt])
+    (:invariant "Each phase transition requires explicit activation; no phase may be skipped, and actor actions are bounded by the capabilities of the curren")
+    (:meaning "Phase gate controlling actor autonomy from Phase 0 (read-only) through Phase 3 (auto-commit for clear cases)."))
+
+  (class :higher-education-coordination/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:higher-education-coordination/DomainGovernedArtifact])
+    (:primary-key :higher-education-coordination/entityId)
+    (:required [:higher-education-coordination/entityId :higher-education-coordination/eventType :higher-education-coordination/occurredAt :higher-education-coordination/actorIdentity :higher-education-coordination/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit record capturing a governance event for traceability and compliance."))
+
+  (relation :higher-education-coordination/proposalTargetsStudent
+    (:from :higher-education-coordination/CoordinationProposal)
+    (:to :higher-education-coordination/StudentRecord)
+    (:foreign-key :higher-education-coordination/entityId))
+
+  (relation :higher-education-coordination/proposalYieldsDecision
+    (:from :higher-education-coordination/CoordinationProposal)
+    (:to :higher-education-coordination/GovernorDecision)
+    (:foreign-key :higher-education-coordination/entityId))
+
+  (relation :higher-education-coordination/decisionExecutedInPhase
+    (:from :higher-education-coordination/GovernorDecision)
+    (:to :higher-education-coordination/RolloutPhase)
+    (:foreign-key :higher-education-coordination/entityId))
+
+  (relation :higher-education-coordination/proposalAdvisedBySession
+    (:from :higher-education-coordination/CoordinationProposal)
+    (:to :higher-education-coordination/AdvisorSession)
+    (:foreign-key :higher-education-coordination/entityId))
+
+  (relation :higher-education-coordination/decisionLoggedInLedger
+    (:from :higher-education-coordination/GovernorDecision)
+    (:to :higher-education-coordination/AuditLedgerEntry)
+    (:foreign-key :higher-education-coordination/entityId))
+
+  (action :higher-education-coordination/submit-coordination-proposal
+    (:target :higher-education-coordination/CoordinationProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new coordination proposal with effect :propose, validating it against the closed allowlist of proposal types."))
+
+  (action :higher-education-coordination/render-governor-decision
+    (:target :higher-education-coordination/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Evaluates a proposal through the three HARD governor checks and produces a commit, hold, or escalate decision."))
+
+  (action :higher-education-coordination/activate-rollout-phase
+    (:target :higher-education-coordination/RolloutPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transitions the system to the specified rollout phase, adjusting actor autonomy and approval requirements."))
+
+  (action :higher-education-coordination/record-audit-entry
+    (:target :higher-education-coordination/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit ledger entry capturing a governance event for traceability."))
+
+  (action :higher-education-coordination/open-advisor-session
+    (:target :higher-education-coordination/AdvisorSession)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiates an advisory session for a given proposal, producing structured guidance before governance evaluation."))
+
+)
